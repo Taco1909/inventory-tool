@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>庫存盤點計算與匯出工具｜KARINA EDITION</title>
+    <!-- 引入 Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 SheetJS (XLSX) CDN 用於匯出真正的 Excel 檔案 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC、Orbitron 與 Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-cyan: #22d3ee;
+            --neon-violet: #a855f7;
+            --neon-pink: #ec4899;
+            --obsidian: #05050a;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: var(--obsidian);
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+
+        .font-cyber {
+            font-family: 'Orbitron', 'Inter', sans-serif;
+        }
+
+        /* 等寬數字確保表格與預覽數值垂直對齊清楚 */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 未來感賽博網格底圖 */
+        .cyber-grid {
+            background-image:
+                linear-gradient(to right, rgba(168, 85, 247, 0.08) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(34, 211, 238, 0.08) 1px, transparent 1px);
+            background-size: 44px 44px;
+            mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 55%, transparent 100%);
+            -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 55%, transparent 100%);
+        }
+
+        /* 極光流動光球動畫 */
+        @keyframes auroraFloat1 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(40px, 30px) scale(1.12); }
+        }
+        @keyframes auroraFloat2 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(-35px, 45px) scale(1.08); }
+        }
+        @keyframes auroraFloat3 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(25px, -30px) scale(1.15); }
+        }
+        .orb-1 { animation: auroraFloat1 14s ease-in-out infinite; }
+        .orb-2 { animation: auroraFloat2 17s ease-in-out infinite; }
+        .orb-3 { animation: auroraFloat3 19s ease-in-out infinite; }
+
+        /* 流動液態金屬漸層文字 (Karina Blue -> Violet -> Silver) */
+        @keyframes shimmerText {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .karina-shimmer {
+            background: linear-gradient(90deg, #38bdf8, #c084fc, #f8fafc, #60a5fa, #c084fc);
+            background-size: 260% 100%;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: shimmerText 5s ease infinite;
+        }
+
+        /* 玻璃擬態卡片 (Glassmorphism) */
+        .glass-panel {
+            background: rgba(12, 14, 28, 0.68);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(192, 132, 252, 0.24);
+            box-shadow:
+                0 12px 40px rgba(0, 0, 0, 0.45),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-header {
+            background: rgba(7, 8, 18, 0.78);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: 0 4px 28px rgba(168, 85, 247, 0.12);
+        }
+
+        /* 賽博輸入框 */
+        .cyber-input {
+            background: rgba(5, 7, 18, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.26);
+            color: #f8fafc;
+            transition: all 0.2s ease;
+        }
+        .cyber-input::placeholder {
+            color: #64748b;
+        }
+        .cyber-input:focus {
+            outline: none;
+            border-color: rgba(34, 211, 238, 0.8);
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18), 0 0 18px rgba(168, 85, 247, 0.22);
+            background: rgba(9, 12, 28, 0.92);
+        }
+
+        /* 主按鈕霓虹漸層 */
+        .btn-karina {
+            background: linear-gradient(135deg, #2563eb 0%, #7c3aed 55%, #06b6d4 100%);
+            background-size: 200% 200%;
+            box-shadow: 0 0 22px rgba(124, 58, 237, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+            transition: all 0.25s ease;
+        }
+        .btn-karina:hover {
+            background-position: 100% 0%;
+            box-shadow: 0 0 28px rgba(34, 211, 238, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            transform: translateY(-1px);
+        }
+        .btn-karina:active {
+            transform: translateY(0);
+        }
+
+        /* 頭像光環 */
+        .avatar-glow {
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.65), 0 0 18px rgba(168, 85, 247, 0.55);
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #070812;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.45), rgba(168, 85, 247, 0.45));
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.8), rgba(168, 85, 247, 0.8));
+        }
+
+        /* 表格列進場動畫 */
+        @keyframes cyberFadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: cyberFadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col relative selection:bg-cyan-400/30 selection:text-white">
+
+    <!-- ===== 動態極光背景層 + 自訂 Karina 圖片層 ===== -->
+    <div class="fixed inset-0 -z-20 overflow-hidden pointer-events-none">
+        <!-- 自訂背景圖片容器 -->
+        <div id="customBgLayer" class="absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-500 opacity-0"></div>
+        <!-- 半透明黑曜石遮罩確保文字高對比好讀 -->
+        <div id="customBgScrim" class="absolute inset-0 bg-[#05050a]/75 backdrop-blur-[2px] transition-opacity duration-500 opacity-0"></div>
+
+        <!-- 極光光球 -->
+        <div class="orb-1 absolute -top-28 -left-24 w-[460px] h-[460px] rounded-full bg-blue-600/25 blur-[110px]"></div>
+        <div class="orb-2 absolute top-1/4 -right-28 w-[520px] h-[520px] rounded-full bg-purple-600/25 blur-[120px]"></div>
+        <div class="orb-3 absolute -bottom-32 left-1/3 w-[480px] h-[480px] rounded-full bg-cyan-500/20 blur-[115px]"></div>
+
+        <!-- 未來感網格 -->
+        <div class="cyber-grid absolute inset-0"></div>
+    </div>
+
+    <!-- ===== 頂部導覽列 ===== -->
+    <header class="glass-header sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- 左側：Karina 頭像徽章 + 標題 -->
+            <div class="flex items-center gap-3.5 min-w-0">
+                <!-- 圓形發光頭像（可上傳更換） -->
+                <div id="headerAvatarContainer" class="relative w-11 h-11 rounded-full avatar-glow bg-gradient-to-br from-blue-600 via-violet-600 to-cyan-500 flex items-center justify-center shrink-0 overflow-hidden cursor-pointer group" title="點擊更換 Karina 頭像 / 背景">
+                    <!-- 預設未來感愛心星芒圖示 -->
+                    <svg id="defaultAvatarIcon" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                    </svg>
+                    <img id="customAvatarImg" src="" alt="Karina Avatar" class="w-full h-full object-cover hidden">
+                    <div class="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-cyan-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </div>
+                </div>
+
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="font-cyber text-[10px] sm:text-[11px] tracking-[0.2em] text-cyan-300/90 uppercase font-bold truncate">
+                            ✦ KARINA EDITION // INVENTORY SYSTEM
+                        </span>
+                    </div>
+                    <h1 class="text-base sm:text-xl font-bold karina-shimmer leading-tight truncate">
+                        庫存盤點計算與匯出工具
+                    </h1>
+                </div>
+            </div>
+
+            <!-- 右側：自訂照片與匯出按鈕 -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <button id="openThemeModalBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-fuchsia-200 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-400/40 transition shadow-[0_0_15px_rgba(232,121,249,0.18)]">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-fuchsia-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <span class="hidden sm:inline">更換背景 / 頭像 (Karina)</span>
+                    <span class="sm:hidden">Karina 照片</span>
+                </button>
+
+                <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-200 bg-slate-800/70 hover:bg-slate-700/80 border border-slate-600/60 transition" title="匯出 CSV (UTF-8 BOM)">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-cyan-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>CSV</span>
+                </button>
+
+                <button id="exportExcelBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 transition shadow-[0_0_18px_rgba(16,185,129,0.35)]">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <span>匯出 Excel (.xlsx)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===== 主內容區 ===== -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 space-y-6">
+
+        <!-- 頂部 KPI 統計儀表板卡片 -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 flex items-center justify-between hover:border-cyan-400/50 transition group">
+                <div>
+                    <p class="font-cyber text-[10px] tracking-[0.18em] text-cyan-300/80 uppercase">TOTAL ITEMS //</p>
+                    <p class="text-xs font-medium text-slate-400 mt-0.5">總筆數</p>
+                </div>
+                <span id="summaryCount" class="text-2xl sm:text-3xl font-bold text-white tabular-nums group-hover:text-cyan-300 transition">0</span>
+            </div>
+
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 flex items-center justify-between hover:border-violet-400/50 transition group">
+                <div>
+                    <p class="font-cyber text-[10px] tracking-[0.18em] text-violet-300/80 uppercase">TOTAL WEIGHT //</p>
+                    <p class="text-xs font-medium text-slate-400 mt-0.5">總重量</p>
+                </div>
+                <span id="summaryWeight" class="text-2xl sm:text-3xl font-bold text-white tabular-nums group-hover:text-violet-300 transition">0</span>
+            </div>
+
+            <div class="glass-panel rounded-2xl p-4 sm:p-5 flex items-center justify-between border-cyan-400/35 hover:border-cyan-300/70 transition shadow-[0_0_25px_rgba(34,211,238,0.12)] group">
+                <div>
+                    <p class="font-cyber text-[10px] tracking-[0.18em] text-fuchsia-300/90 uppercase">ROCKET COUNT //</p>
+                    <p class="text-xs font-semibold text-cyan-300 mt-0.5">總數量</p>
+                </div>
+                <span id="summaryQuantity" class="text-2xl sm:text-3xl font-bold karina-shimmer tabular-nums">0</span>
+            </div>
+        </section>
+
+        <!-- 盤點資料輸入表單卡片 -->
+        <section class="glass-panel rounded-2xl overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-700/60 bg-slate-900/40 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></span>
+                    <h2 id="formTitle" class="text-sm font-semibold text-white tracking-wide">新增盤點項目</h2>
+                </div>
+                <div class="text-xs text-slate-400">
+                    連續盤點模式：按 <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-cyan-300 font-sans text-[11px]">Enter</kbd> 快速新增並自動跳回編碼欄
+                </div>
+            </div>
+
+            <form id="inventoryForm" class="p-5 space-y-4" novalidate>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 items-end">
+                    <!-- 編碼（移至最前面） -->
+                    <div class="lg:col-span-2">
+                        <label for="codeInput" class="block text-xs font-semibold text-slate-300 mb-1.5">
+                            編碼 <span class="text-fuchsia-400">*</span>
+                        </label>
+                        <input id="codeInput" type="text" required placeholder="例如：A-1024" autocomplete="off"
+                            class="cyber-input w-full px-3.5 py-2.5 rounded-xl text-sm">
+                    </div>
+
+                    <!-- 訂單名（選填，連續盤點時自動保留） -->
+                    <div class="lg:col-span-2">
+                        <label for="orderNameInput" class="block text-xs font-semibold text-cyan-200/90 mb-1.5">
+                            訂單名 <span class="text-slate-500 font-normal">(選填)</span>
+                        </label>
+                        <input id="orderNameInput" type="text" placeholder="例如：PO-202612" autocomplete="off"
+                            class="cyber-input w-full px-3.5 py-2.5 rounded-xl text-sm">
+                    </div>
+
+                    <!-- 規格 -->
+                    <div class="lg:col-span-2">
+                        <label for="specInput" class="block text-xs font-semibold text-slate-300 mb-1.5">
+                            規格 <span class="text-fuchsia-400">*</span>
+                        </label>
+                        <input id="specInput" type="text" required placeholder="例如：M6*20 不鏽鋼" autocomplete="off"
+                            class="cyber-input w-full px-3.5 py-2.5 rounded-xl text-sm">
+                    </div>
+
+                    <!-- 重量 -->
+                    <div class="lg:col-span-1">
+                        <label for="weightInput" class="block text-xs font-semibold text-slate-300 mb-1.5">
+                            重量 <span class="text-fuchsia-400">*</span>
+                        </label>
+                        <input id="weightInput" type="number" step="any" min="0" required placeholder="0.00"
+                            class="cyber-input w-full px-3 py-2.5 rounded-xl text-sm tabular-nums">
+                    </div>
+
+                    <!-- 單位重 -->
+                    <div class="lg:col-span-1">
+                        <label for="unitWeightInput" class="block text-xs font-semibold text-slate-300 mb-1.5">
+                            單位重 <span class="text-fuchsia-400">*</span>
+                        </label>
+                        <input id="unitWeightInput" type="number" step="any" min="0.000001" required placeholder="> 0"
+                            class="cyber-input w-full px-3 py-2.5 rounded-xl text-sm tabular-nums">
+                    </div>
+
+                    <!-- 小數位數切換 -->
+                    <div class="lg:col-span-2">
+                        <span class="block text-xs font-semibold text-slate-300 mb-1.5">小數位數</span>
+                        <div class="grid grid-cols-2 p-1 rounded-xl bg-slate-950/70 border border-slate-700/70">
+                            <button type="button" data-decimal="2" class="decimal-toggle-btn py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-[0_0_12px_rgba(124,58,237,0.45)] transition">
+                                小數第 2 位
+                            </button>
+                            <button type="button" data-decimal="3" class="decimal-toggle-btn py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition">
+                                小數第 3 位
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 即時預覽數量 -->
+                    <div class="lg:col-span-2">
+                        <span class="block text-xs font-semibold text-cyan-300/90 mb-1.5">即時預覽數量</span>
+                        <div class="h-[42px] px-3.5 rounded-xl bg-cyan-950/50 border border-cyan-400/40 shadow-[inset_0_0_15px_rgba(34,211,238,0.12)] flex items-center justify-between">
+                            <span class="text-xs text-cyan-300 font-medium">數量</span>
+                            <span id="previewQuantity" class="text-base font-bold text-white tabular-nums">--</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 錯誤訊息提示列 -->
+                <div id="formError" class="hidden text-sm text-rose-300 bg-rose-950/50 border border-rose-500/40 rounded-xl px-4 py-2.5 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span id="formErrorText"></span>
+                </div>
+
+                <!-- 表單按鈕列 -->
+                <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                    <button id="cancelEditBtn" type="button" class="hidden px-4 py-2.5 rounded-xl text-sm font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-600 transition">
+                        取消編輯
+                    </button>
+                    <button id="submitBtn" type="submit" class="btn-karina w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                        <span id="submitBtnText">新增至盤點清單</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- 盤點清單表格卡片 -->
+        <section class="glass-panel rounded-2xl overflow-hidden flex flex-col">
+            <!-- 工具列：搜尋與清空 -->
+            <div class="px-5 py-4 border-b border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="relative w-full sm:w-80">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-cyan-400/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input id="searchInput" type="text" placeholder="搜尋編碼、訂單名或規格..." autocomplete="off"
+                        class="cyber-input w-full pl-10 pr-9 py-2 rounded-xl text-sm">
+                    <button id="clearSearchBtn" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1" title="清除搜尋">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-between sm:justify-end gap-3">
+                    <span id="filterHint" class="text-xs text-cyan-300/80 hidden"></span>
+                    <button id="clearAllBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 transition disabled:opacity-35 disabled:pointer-events-none">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        清空全部資料
+                    </button>
+                </div>
+            </div>
+
+            <!-- 響應式表格容器 -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[880px]">
+                    <thead>
+                        <tr class="bg-slate-900/70 border-b border-slate-700/70 text-xs font-semibold text-cyan-200/90 uppercase tracking-wider">
+                            <th class="py-3.5 px-4 w-16 text-center">項次</th>
+                            <th class="py-3.5 px-4">編碼</th>
+                            <th class="py-3.5 px-4">訂單名</th>
+                            <th class="py-3.5 px-4">規格</th>
+                            <th class="py-3.5 px-4 text-right">重量</th>
+                            <th class="py-3.5 px-4 text-right">單位重</th>
+                            <th class="py-3.5 px-4 text-center w-36">位數切換</th>
+                            <th class="py-3.5 px-4 text-right">數量</th>
+                            <th class="py-3.5 px-4 text-center w-28">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryTableBody" class="divide-y divide-slate-800/80 text-sm">
+                        <!-- 動態渲染清單列 -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 空狀態畫面 -->
+            <div id="emptyState" class="py-16 px-4 text-center hidden">
+                <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-violet-500/15 border border-violet-400/30 text-violet-300 flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.18)]">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                    </svg>
+                </div>
+                <p id="emptyStateTitle" class="text-sm font-medium text-slate-200">目前尚無盤點資料</p>
+                <p id="emptyStateSubtitle" class="text-xs text-slate-400 mt-1">請在上方表單輸入編碼、訂單名（選填）、規格、重量與單位重後新增</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 w-full text-center text-xs text-slate-500">
+        <span class="font-cyber tracking-widest text-slate-400">KARINA EDITION</span> • 所有盤點紀錄與自訂照片皆自動儲存於瀏覽器本機 localStorage，離線可用。
+    </footer>
+
+    <!-- ===== Karina 背景 / 頭像設定 Modal ===== -->
+    <div id="themeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass-panel rounded-2xl max-w-md w-full p-6 border-fuchsia-400/40 animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <p class="font-cyber text-[10px] tracking-[0.2em] text-fuchsia-300 uppercase">VISUAL CUSTOMIZE</p>
+                    <h3 class="text-base font-bold text-white">更換背景 / 頭像 (Karina)</h3>
+                </div>
+                <button id="closeThemeModalBtn" type="button" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-300 leading-relaxed mb-5">
+                從電腦或手機選擇你最喜歡的 Karina 照片，圖片會直接儲存在瀏覽器本機，<strong>不會上傳至任何伺服器</strong>，完全離線可用。
+            </p>
+
+            <div class="space-y-4">
+                <!-- 上傳背景 -->
+                <div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/80 flex items-center justify-between gap-3">
+                    <div>
+                        <p class="text-sm font-semibold text-white">網頁毛玻璃背景</p>
+                        <p class="text-[11px] text-slate-400">建議使用橫式高解析度照片</p>
+                    </div>
+                    <label class="cursor-pointer px-3.5 py-2 rounded-lg text-xs font-semibold text-cyan-200 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 transition shrink-0">
+                        選擇照片
+                        <input id="bgFileInput" type="file" accept="image/*" class="hidden">
+                    </label>
+                </div>
+
+                <!-- 上傳頭像 -->
+                <div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/80 flex items-center justify-between gap-3">
+                    <div>
+                        <p class="text-sm font-semibold text-white">左上角發光圓形頭像</p>
+                        <p class="text-[11px] text-slate-400">顯示於標題旁的專屬徽章</p>
+                    </div>
+                    <label class="cursor-pointer px-3.5 py-2 rounded-lg text-xs font-semibold text-fuchsia-200 bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/40 transition shrink-0">
+                        選擇照片
+                        <input id="avatarFileInput" type="file" accept="image/*" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <div class="mt-6 flex items-center justify-between gap-3">
+                <button id="resetThemeBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 transition">
+                    重設預設外觀
+                </button>
+                <button id="doneThemeModalBtn" type="button" class="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-slate-700 hover:bg-slate-600 transition">
+                    完成
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 自訂確認視窗 Modal（取代原生 confirm） ===== -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass-panel rounded-2xl max-w-sm w-full p-6 border-rose-500/40 animate-fade-in">
+            <div class="w-11 h-11 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-400 flex items-center justify-center mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+            </div>
+            <h3 id="confirmModalTitle" class="text-base font-bold text-white">確認清空全部資料？</h3>
+            <p id="confirmModalMessage" class="text-sm text-slate-300 mt-1.5 leading-relaxed">此動作將會永久刪除所有盤點紀錄，且無法復原。建議您在清空前先匯出 Excel 備份。</p>
+            <div class="mt-6 flex items-center justify-end gap-2.5">
+                <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 transition">
+                    取消
+                </button>
+                <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-500 transition shadow-[0_0_15px_rgba(225,29,72,0.4)]">
+                    確認清空
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Toast 通知提示 ===== -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900/95 border border-cyan-400/40 text-white text-sm font-medium shadow-[0_0_24px_rgba(34,211,238,0.25)] backdrop-blur-md">
+        <span id="toastIcon" class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
+        <span id="toastMessage">已儲存</span>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // ===== 常數與狀態管理 =====
+            const STORAGE_KEY = 'inventory_count_tool_v1';
+            const BG_STORAGE_KEY = 'karina_edition_bg_v1';
+            const AVATAR_STORAGE_KEY = 'karina_edition_avatar_v1';
+
+            let items = [];
+            let currentDecimal = 2; // 表單預設小數位數為 2
+            let editingId = null;   // 目前正在編輯的項目 ID
+            let confirmCallback = null;
+            let toastTimer = null;
+
+            // ===== DOM 元素參照 =====
+            const form = document.getElementById('inventoryForm');
+            const formTitle = document.getElementById('formTitle');
+            const orderNameInput = document.getElementById('orderNameInput');
+            const codeInput = document.getElementById('codeInput');
+            const specInput = document.getElementById('specInput');
+            const weightInput = document.getElementById('weightInput');
+            const unitWeightInput = document.getElementById('unitWeightInput');
+            const decimalToggleBtns = document.querySelectorAll('.decimal-toggle-btn');
+            const previewQuantity = document.getElementById('previewQuantity');
+            const formError = document.getElementById('formError');
+            const formErrorText = document.getElementById('formErrorText');
+            const submitBtnText = document.getElementById('submitBtnText');
+            const cancelEditBtn = document.getElementById('cancelEditBtn');
+
+            const searchInput = document.getElementById('searchInput');
+            const clearSearchBtn = document.getElementById('clearSearchBtn');
+            const filterHint = document.getElementById('filterHint');
+            const clearAllBtn = document.getElementById('clearAllBtn');
+            const tableBody = document.getElementById('inventoryTableBody');
+            const emptyState = document.getElementById('emptyState');
+            const emptyStateTitle = document.getElementById('emptyStateTitle');
+            const emptyStateSubtitle = document.getElementById('emptyStateSubtitle');
+
+            const summaryCount = document.getElementById('summaryCount');
+            const summaryWeight = document.getElementById('summaryWeight');
+            const summaryQuantity = document.getElementById('summaryQuantity');
+
+            const exportExcelBtn = document.getElementById('exportExcelBtn');
+            const exportCsvBtn = document.getElementById('exportCsvBtn');
+
+            // 主題自訂 Modal
+            const openThemeModalBtn = document.getElementById('openThemeModalBtn');
+            const headerAvatarContainer = document.getElementById('headerAvatarContainer');
+            const themeModal = document.getElementById('themeModal');
+            const closeThemeModalBtn = document.getElementById('closeThemeModalBtn');
+            const doneThemeModalBtn = document.getElementById('doneThemeModalBtn');
+            const bgFileInput = document.getElementById('bgFileInput');
+            const avatarFileInput = document.getElementById('avatarFileInput');
+            const resetThemeBtn = document.getElementById('resetThemeBtn');
+            const customBgLayer = document.getElementById('customBgLayer');
+            const customBgScrim = document.getElementById('customBgScrim');
+            const customAvatarImg = document.getElementById('customAvatarImg');
+            const defaultAvatarIcon = document.getElementById('defaultAvatarIcon');
+
+            // 確認 Modal
+            const confirmModal = document.getElementById('confirmModal');
+            const confirmModalTitle = document.getElementById('confirmModalTitle');
+            const confirmModalMessage = document.getElementById('confirmModalMessage');
+            const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+            const confirmOkBtn = document.getElementById('confirmOkBtn');
+
+            const toast = document.getElementById('toast');
+            const toastIcon = document.getElementById('toastIcon');
+            const toastMessage = document.getElementById('toastMessage');
+
+            // ===== 工具函式 =====
+
+            function roundTo(value, decimals) {
+                const factor = Math.pow(10, decimals);
+                return Math.round((value + Number.EPSILON) * factor) / factor;
+            }
+
+            function calculateQuantity(weight, unitWeight, decimals) {
+                if (!Number.isFinite(weight) || !Number.isFinite(unitWeight) || unitWeight <= 0) {
+                    return 0;
+                }
+                return roundTo(weight / unitWeight, decimals);
+            }
+
+            function formatNumber(num, maxDecimals = 6) {
+                if (!Number.isFinite(num)) return '0';
+                return Number(num.toFixed(maxDecimals)).toLocaleString('zh-TW', {
+                    maximumFractionDigits: maxDecimals
+                });
+            }
+
+            function getTodayString() {
+                const d = new Date();
+                const yyyy = d.getFullYear();
+                const mm = String(d.getMonth() + 1).padStart(2, '0');
+                const dd = String(d.getDate()).padStart(2, '0');
+                return `${yyyy}-${mm}-${dd}`;
+            }
+
+            function escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            function showToast(message, type = 'success') {
+                toastMessage.textContent = message;
+                toastIcon.className = 'w-2 h-2 rounded-full ' + (
+                    type === 'error' ? 'bg-rose-400 shadow-[0_0_8px_#fb7185]' :
+                    type === 'info' ? 'bg-fuchsia-400 shadow-[0_0_8px_#e879f9]' :
+                    'bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                );
+                toast.classList.remove('hidden');
+                toast.classList.add('flex');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toast.classList.add('hidden');
+                    toast.classList.remove('flex');
+                }, 2600);
+            }
+
+            function openConfirmModal(title, message, onConfirm) {
+                confirmModalTitle.textContent = title;
+                confirmModalMessage.textContent = message;
+                confirmCallback = onConfirm;
+                confirmModal.classList.remove('hidden');
+                confirmModal.classList.add('flex');
+            }
+
+            function closeConfirmModal() {
+                confirmModal.classList.add('hidden');
+                confirmModal.classList.remove('flex');
+                confirmCallback = null;
+            }
+
+            // ===== Karina 背景與頭像客製化 =====
+
+            function applyCustomTheme() {
+                try {
+                    const bgData = localStorage.getItem(BG_STORAGE_KEY);
+                    if (bgData) {
+                        customBgLayer.style.backgroundImage = `url("${bgData}")`;
+                        customBgLayer.classList.remove('opacity-0');
+                        customBgLayer.classList.add('opacity-100');
+                        customBgScrim.classList.remove('opacity-0');
+                        customBgScrim.classList.add('opacity-100');
+                    } else {
+                        customBgLayer.style.backgroundImage = '';
+                        customBgLayer.classList.remove('opacity-100');
+                        customBgLayer.classList.add('opacity-0');
+                        customBgScrim.classList.remove('opacity-100');
+                        customBgScrim.classList.add('opacity-0');
+                    }
+
+                    const avatarData = localStorage.getItem(AVATAR_STORAGE_KEY);
+                    if (avatarData) {
+                        customAvatarImg.src = avatarData;
+                        customAvatarImg.classList.remove('hidden');
+                        defaultAvatarIcon.classList.add('hidden');
+                    } else {
+                        customAvatarImg.src = '';
+                        customAvatarImg.classList.add('hidden');
+                        defaultAvatarIcon.classList.remove('hidden');
+                    }
+                } catch (err) {
+                    console.error('套用自訂圖片失敗:', err);
+                }
+            }
+
+            function handleImageUpload(file, storageKey, label) {
+                if (!file) return;
+                if (!file.type.startsWith('image/')) {
+                    showToast('請選擇有效的圖片檔案', 'error');
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    try {
+                        localStorage.setItem(storageKey, e.target.result);
+                        applyCustomTheme();
+                        showToast(`已成功套用「${label}」✨`, 'info');
+                    } catch (err) {
+                        showToast('圖片檔案過大，瀏覽器儲存空間不足，請換小一點的圖片', 'error');
+                    }
+                };
+                reader.readAsDataURL(file);
+            }
+
+            function openThemeModal() {
+                themeModal.classList.remove('hidden');
+                themeModal.classList.add('flex');
+            }
+
+            function closeThemeModal() {
+                themeModal.classList.add('hidden');
+                themeModal.classList.remove('flex');
+            }
+
+            // ===== 資料存取 (localStorage) =====
+
+            function loadData() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (Array.isArray(parsed)) {
+                            items = parsed;
+                        }
+                    }
+                } catch (err) {
+                    console.error('讀取 localStorage 失敗:', err);
+                    items = [];
+                }
+            }
+
+            function saveData() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+                } catch (err) {
+                    console.error('儲存 localStorage 失敗:', err);
+                    showToast('儲存失敗，請檢查瀏覽器儲存空間', 'error');
+                }
+            }
+
+            // ===== 表單邏輯 =====
+
+            function setFormDecimal(decimals) {
+                currentDecimal = decimals;
+                decimalToggleBtns.forEach(btn => {
+                    const val = Number(btn.dataset.decimal);
+                    if (val === decimals) {
+                        btn.className = 'decimal-toggle-btn py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-[0_0_12px_rgba(124,58,237,0.45)] transition';
+                    } else {
+                        btn.className = 'decimal-toggle-btn py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition';
+                    }
+                });
+                updatePreview();
+            }
+
+            function updatePreview() {
+                const w = parseFloat(weightInput.value);
+                const uw = parseFloat(unitWeightInput.value);
+                if (!isNaN(w) && w >= 0 && !isNaN(uw) && uw > 0) {
+                    const qty = calculateQuantity(w, uw, currentDecimal);
+                    previewQuantity.textContent = qty.toFixed(currentDecimal);
+                } else {
+                    previewQuantity.textContent = '--';
+                }
+            }
+
+            function showFormError(msg) {
+                formErrorText.textContent = msg;
+                formError.classList.remove('hidden');
+            }
+
+            function clearFormError() {
+                formError.classList.add('hidden');
+                formErrorText.textContent = '';
+            }
+
+            function resetForm() {
+                form.reset();
+                editingId = null;
+                formTitle.textContent = '新增盤點項目';
+                submitBtnText.textContent = '新增至盤點清單';
+                cancelEditBtn.classList.add('hidden');
+                setFormDecimal(2);
+                clearFormError();
+                previewQuantity.textContent = '--';
+                codeInput.focus();
+            }
+
+            function handleFormSubmit(e) {
+                e.preventDefault();
+                clearFormError();
+
+                const orderName = orderNameInput.value.trim();
+                const code = codeInput.value.trim();
+                const spec = specInput.value.trim();
+                const weight = parseFloat(weightInput.value);
+                const unitWeight = parseFloat(unitWeightInput.value);
+
+                if (!code) {
+                    showFormError('請輸入「編碼」欄位。');
+                    codeInput.focus();
+                    return;
+                }
+                if (!spec) {
+                    showFormError('請輸入「規格」欄位。');
+                    specInput.focus();
+                    return;
+                }
+                if (isNaN(weight) || weight < 0) {
+                    showFormError('請輸入有效的「重量」（需為 0 或正數）。');
+                    weightInput.focus();
+                    return;
+                }
+                if (isNaN(unitWeight) || unitWeight <= 0) {
+                    showFormError('請輸入有效的「單位重」（須大於 0）。');
+                    unitWeightInput.focus();
+                    return;
+                }
+
+                const quantity = calculateQuantity(weight, unitWeight, currentDecimal);
+
+                if (editingId) {
+                    const idx = items.findIndex(item => item.id === editingId);
+                    if (idx !== -1) {
+                        items[idx] = {
+                            ...items[idx],
+                            orderName,
+                            code,
+                            spec,
+                            weight,
+                            unitWeight,
+                            decimals: currentDecimal,
+                            quantity
+                        };
+                        saveData();
+                        renderTable();
+                        showToast(`已更新項目：${code}`, 'info');
+                    }
+                    resetForm();
+                } else {
+                    const newItem = {
+                        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                        orderName,
+                        code,
+                        spec,
+                        weight,
+                        unitWeight,
+                        decimals: currentDecimal,
+                        quantity,
+                        createdAt: new Date().toISOString()
+                    };
+                    items.push(newItem);
+                    saveData();
+                    renderTable();
+                    showToast(`已新增：${code}（數量 ${quantity.toFixed(currentDecimal)}）`);
+
+                    // 連續盤點優化：保留「訂單名」與目前小數位設定，清空其餘欄位並自動跳回編碼欄
+                    codeInput.value = '';
+                    specInput.value = '';
+                    weightInput.value = '';
+                    unitWeightInput.value = '';
+                    previewQuantity.textContent = '--';
+                    codeInput.focus();
+                }
+            }
+
+            // ===== 表格渲染與操作 =====
+
+            function getFilteredItems() {
+                const keyword = searchInput.value.trim().toLowerCase();
+                if (!keyword) return items;
+                return items.filter(item =>
+                    (item.orderName && item.orderName.toLowerCase().includes(keyword)) ||
+                    item.code.toLowerCase().includes(keyword) ||
+                    (item.spec && item.spec.toLowerCase().includes(keyword))
+                );
+            }
+
+            function renderTable() {
+                const filtered = getFilteredItems();
+                const keyword = searchInput.value.trim();
+
+                clearSearchBtn.classList.toggle('hidden', !keyword);
+                clearAllBtn.disabled = items.length === 0;
+
+                if (keyword) {
+                    filterHint.classList.remove('hidden');
+                    filterHint.textContent = `篩選結果：顯示 ${filtered.length} / ${items.length} 筆`;
+                } else {
+                    filterHint.classList.add('hidden');
+                }
+
+                tableBody.innerHTML = '';
+
+                if (filtered.length === 0) {
+                    emptyState.classList.remove('hidden');
+                    if (keyword) {
+                        emptyStateTitle.textContent = '找不到符合條件的盤點資料';
+                        emptyStateSubtitle.textContent = `沒有包含「${keyword}」的編碼、訂單名或規格`;
+                    } else {
+                        emptyStateTitle.textContent = '目前尚無盤點資料';
+                        emptyStateSubtitle.textContent = '請在上方表單輸入編碼、訂單名（選填）、規格、重量與單位重後新增';
+                    }
+                } else {
+                    emptyState.classList.add('hidden');
+                    const fragment = document.createDocumentFragment();
+
+                    filtered.forEach((item, index) => {
+                        const tr = document.createElement('tr');
+                        tr.className = 'hover:bg-cyan-500/5 transition animate-fade-in';
+                        if (editingId === item.id) {
+                            tr.classList.add('bg-violet-500/15');
+                        }
+
+                        const isDec2 = item.decimals === 2;
+                        const isDec3 = item.decimals === 3;
+
+                        tr.innerHTML = `
+                            <td class="py-3.5 px-4 text-center text-slate-500 tabular-nums font-medium">${index + 1}</td>
+                            <td class="py-3.5 px-4 font-semibold text-white">${escapeHtml(item.code)}</td>
+                            <td class="py-3.5 px-4 text-fuchsia-200/90 font-medium">${item.orderName ? escapeHtml(item.orderName) : '<span class="text-slate-600">-</span>'}</td>
+                            <td class="py-3.5 px-4 text-slate-300">${item.spec ? escapeHtml(item.spec) : '<span class="text-slate-600">-</span>'}</td>
+                            <td class="py-3.5 px-4 text-right text-slate-200 tabular-nums">${formatNumber(item.weight, 4)}</td>
+                            <td class="py-3.5 px-4 text-right text-slate-200 tabular-nums">${formatNumber(item.unitWeight, 6)}</td>
+                            <td class="py-3.5 px-4 text-center">
+                                <div class="inline-flex p-0.5 rounded-lg bg-slate-950/70 border border-slate-700/80">
+                                    <button type="button" data-action="set-dec" data-id="${item.id}" data-dec="2"
+                                        class="px-2.5 py-1 text-xs font-semibold rounded-md transition ${isDec2 ? 'bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-[0_0_8px_rgba(124,58,237,0.4)]' : 'text-slate-400 hover:text-white'}">
+                                        2位
+                                    </button>
+                                    <button type="button" data-action="set-dec" data-id="${item.id}" data-dec="3"
+                                        class="px-2.5 py-1 text-xs font-semibold rounded-md transition ${isDec3 ? 'bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-[0_0_8px_rgba(34,211,238,0.4)]' : 'text-slate-400 hover:text-white'}">
+                                        3位
+                                    </button>
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-4 text-right font-bold text-cyan-300 tabular-nums">${item.quantity.toFixed(item.decimals)}</td>
+                            <td class="py-3.5 px-4 text-center">
+                                <div class="inline-flex items-center gap-1">
+                                    <button type="button" data-action="edit" data-id="${item.id}" title="編輯"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/15 transition">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                    </button>
+                                    <button type="button" data-action="delete" data-id="${item.id}" title="刪除"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                        `;
+                        fragment.appendChild(tr);
+                    });
+
+                    tableBody.appendChild(fragment);
+                }
+
+                // 更新頂部 KPI 統計摘要
+                const totalWeight = filtered.reduce((sum, item) => sum + item.weight, 0);
+                const totalQty = filtered.reduce((sum, item) => sum + item.quantity, 0);
+                const hasDec3 = filtered.some(item => item.decimals === 3);
+
+                summaryCount.textContent = filtered.length.toLocaleString('zh-TW');
+                summaryWeight.textContent = formatNumber(roundTo(totalWeight, 4), 4);
+                summaryQuantity.textContent = formatNumber(roundTo(totalQty, hasDec3 ? 3 : 2), hasDec3 ? 3 : 2);
+            }
+
+            tableBody.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-action]');
+                if (!btn) return;
+
+                const action = btn.dataset.action;
+                const id = btn.dataset.id;
+                const item = items.find(i => i.id === id);
+                if (!item) return;
+
+                if (action === 'set-dec') {
+                    const newDec = Number(btn.dataset.dec);
+                    if (item.decimals !== newDec) {
+                        item.decimals = newDec;
+                        item.quantity = calculateQuantity(item.weight, item.unitWeight, newDec);
+                        saveData();
+                        renderTable();
+                        showToast(`「${item.code}」已切換為小數第 ${newDec} 位`, 'info');
+                    }
+                } else if (action === 'edit') {
+                    editingId = item.id;
+                    orderNameInput.value = item.orderName || '';
+                    codeInput.value = item.code;
+                    specInput.value = item.spec || '';
+                    weightInput.value = item.weight;
+                    unitWeightInput.value = item.unitWeight;
+                    setFormDecimal(item.decimals);
+                    formTitle.textContent = `編輯盤點項目：${item.code}`;
+                    submitBtnText.textContent = '儲存變更';
+                    cancelEditBtn.classList.remove('hidden');
+                    clearFormError();
+                    renderTable();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    codeInput.focus();
+                } else if (action === 'delete') {
+                    items = items.filter(i => i.id !== id);
+                    if (editingId === id) {
+                        resetForm();
+                    }
+                    saveData();
+                    renderTable();
+                    showToast(`已刪除項目：${item.code}`);
+                }
+            });
+
+            // ===== 匯出 Excel (.xlsx) 與 CSV =====
+
+            function exportToExcel() {
+                if (items.length === 0) {
+                    showToast('目前沒有可匯出的盤點資料', 'error');
+                    return;
+                }
+
+                if (typeof XLSX === 'undefined') {
+                    showToast('Excel 元件尚未載入完成，請使用 CSV 匯出或重新整理', 'error');
+                    return;
+                }
+
+                const totalWeight = roundTo(items.reduce((sum, i) => sum + i.weight, 0), 4);
+                const hasDec3 = items.some(i => i.decimals === 3);
+                const totalQty = roundTo(items.reduce((sum, i) => sum + i.quantity, 0), hasDec3 ? 3 : 2);
+
+                const rows = [
+                    ['編碼', '訂單名', '規格', '重量', '單位重', '小數位數', '數量']
+                ];
+
+                items.forEach(item => {
+                    rows.push([
+                        item.code,
+                        item.orderName || '',
+                        item.spec || '',
+                        item.weight,
+                        item.unitWeight,
+                        item.decimals,
+                        item.quantity
+                    ]);
+                });
+
+                rows.push([
+                    '合計',
+                    `共 ${items.length} 筆`,
+                    '',
+                    totalWeight,
+                    '',
+                    '',
+                    totalQty
+                ]);
+
+                const worksheet = XLSX.utils.aoa_to_sheet(rows);
+                worksheet['!cols'] = [
+                    { wch: 18 },
+                    { wch: 18 },
+                    { wch: 24 },
+                    { wch: 12 },
+                    { wch: 12 },
+                    { wch: 10 },
+                    { wch: 14 }
+                ];
+
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, '盤點清單');
+
+                const fileName = `盤點清單_${getTodayString()}.xlsx`;
+                XLSX.writeFile(workbook, fileName);
+                showToast(`已匯出 ${fileName}`);
+            }
+
+            function exportToCsv() {
+                if (items.length === 0) {
+                    showToast('目前沒有可匯出的盤點資料', 'error');
+                    return;
+                }
+
+                const escapeCsv = (val) => {
+                    const str = String(val ?? '');
+                    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+                        return `"${str.replace(/"/g, '""')}"`;
+                    }
+                    return str;
+                };
+
+                const totalWeight = roundTo(items.reduce((sum, i) => sum + i.weight, 0), 4);
+                const hasDec3 = items.some(i => i.decimals === 3);
+                const totalQty = roundTo(items.reduce((sum, i) => sum + i.quantity, 0), hasDec3 ? 3 : 2);
+
+                const lines = [
+                    ['編碼', '訂單名', '規格', '重量', '單位重', '小數位數', '數量'].join(',')
+                ];
+
+                items.forEach(item => {
+                    lines.push([
+                        escapeCsv(item.code),
+                        escapeCsv(item.orderName || ''),
+                        escapeCsv(item.spec || ''),
+                        item.weight,
+                        item.unitWeight,
+                        item.decimals,
+                        item.quantity.toFixed(item.decimals)
+                    ].join(','));
+                });
+
+                lines.push([
+                    '合計',
+                    `共 ${items.length} 筆`,
+                    '',
+                    totalWeight,
+                    '',
+                    '',
+                    totalQty
+                ].join(','));
+
+                const csvContent = '\uFEFF' + lines.join('\r\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const fileName = `盤點清單_${getTodayString()}.csv`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                showToast(`已匯出 ${fileName}`);
+            }
+
+            // ===== 事件綁定 =====
+
+            form.addEventListener('submit', handleFormSubmit);
+            weightInput.addEventListener('input', updatePreview);
+            unitWeightInput.addEventListener('input', updatePreview);
+
+            decimalToggleBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    setFormDecimal(Number(btn.dataset.decimal));
+                });
+            });
+
+            cancelEditBtn.addEventListener('click', resetForm);
+
+            searchInput.addEventListener('input', renderTable);
+            clearSearchBtn.addEventListener('click', () => {
+                searchInput.value = '';
+                renderTable();
+                searchInput.focus();
+            });
+
+            clearAllBtn.addEventListener('click', () => {
+                if (items.length === 0) return;
+                openConfirmModal(
+                    '確認清空全部資料？',
+                    `目前共有 ${items.length} 筆盤點紀錄，清空後將無法復原。建議您在清空前先匯出 Excel 備份。`,
+                    () => {
+                        items = [];
+                        saveData();
+                        resetForm();
+                        renderTable();
+                        showToast('已清空所有盤點資料', 'info');
+                    }
+                );
+            });
+
+            confirmCancelBtn.addEventListener('click', closeConfirmModal);
+            confirmOkBtn.addEventListener('click', () => {
+                if (typeof confirmCallback === 'function') {
+                    confirmCallback();
+                }
+                closeConfirmModal();
+            });
+            confirmModal.addEventListener('click', (e) => {
+                if (e.target === confirmModal) closeConfirmModal();
+            });
+
+            // 主題自訂 Modal 事件
+            openThemeModalBtn.addEventListener('click', openThemeModal);
+            headerAvatarContainer.addEventListener('click', openThemeModal);
+            closeThemeModalBtn.addEventListener('click', closeThemeModal);
+            doneThemeModalBtn.addEventListener('click', closeThemeModal);
+            themeModal.addEventListener('click', (e) => {
+                if (e.target === themeModal) closeThemeModal();
+            });
+
+            bgFileInput.addEventListener('change', (e) => {
+                handleImageUpload(e.target.files[0], BG_STORAGE_KEY, '網頁毛玻璃背景');
+                e.target.value = '';
+            });
+            avatarFileInput.addEventListener('change', (e) => {
+                handleImageUpload(e.target.files[0], AVATAR_STORAGE_KEY, '發光圓形頭像');
+                e.target.value = '';
+            });
+            resetThemeBtn.addEventListener('click', () => {
+                localStorage.removeItem(BG_STORAGE_KEY);
+                localStorage.removeItem(AVATAR_STORAGE_KEY);
+                applyCustomTheme();
+                showToast('已重設為預設極光外觀', 'info');
+            });
+
+            exportExcelBtn.addEventListener('click', exportToExcel);
+            exportCsvBtn.addEventListener('click', exportToCsv);
+
+            // 初始化
+            applyCustomTheme();
+            loadData();
+            renderTable();
+            codeInput.focus();
+        })();
+    </script>
+</body>
+</html>
